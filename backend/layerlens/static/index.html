@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LayerLens — what is really inside your container image</title>
+<style>
+:root{--bg:#eef2f7;--card:#ffffff;--ink:#0b1f44;--mute:#5d6b86;--line:#d9e1ec;--blue:#1d63ed;--sky:#2496ed;--navy:#0b214a;--red:#e5484d;--amber:#f5a524;--green:#12a150}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI","Inter",system-ui,sans-serif}
+.top{background:var(--navy);color:#fff;padding:18px 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:12px;font-weight:800;font-size:22px}
+.logo svg{width:38px;height:38px}
+.logo small{font-weight:400;font-size:14px;color:#9fb6e3;margin-left:6px}
+.seg{max-width:100%;display:flex;background:#16336d;border-radius:10px;padding:4px;gap:4px;flex-wrap:wrap}
+.seg button,.seg label{border:0;background:transparent;color:#c9d7f3;font:600 14px "Segoe UI",sans-serif;padding:8px 14px;border-radius:8px;cursor:pointer}
+.seg button.on{background:var(--sky);color:#fff}
+.seg input{display:none}
+main{max-width:1380px;margin:0 auto;padding:24px 32px 50px;display:grid;grid-template-columns:420px minmax(0,1fr);gap:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;box-shadow:0 1px 2px rgba(11,33,74,.04)}
+.card h2{margin:0 0 4px;font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--blue)}
+.sub{color:var(--mute);margin:0 0 12px;font-size:13.5px}
+.imgname{font:700 20px ui-monospace,Consolas,monospace;margin:0 0 2px;word-break:break-all}
+.stack{display:flex;flex-direction:column-reverse;gap:6px}
+.layer{border-radius:8px;border:1.5px solid #b9cdf3;background:linear-gradient(180deg,#f4f8ff,#e3edff);padding:8px 10px;cursor:pointer;position:relative;overflow:hidden;min-height:38px;transition:.12s}
+.layer:hover{border-color:var(--sky)}
+.layer.sel{border-color:var(--blue);box-shadow:0 0 0 2px rgba(29,99,237,.25)}
+.layer .waste{position:absolute;right:0;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(229,72,77,.22) 0 6px,rgba(229,72,77,.08) 6px 12px);border-left:2px solid var(--red)}
+.layer .row{position:relative;display:flex;justify-content:space-between;gap:10px;font-size:13px}
+.layer code{min-width:0;font:12.5px ui-monospace,Consolas,monospace;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layer b{white-space:nowrap}
+.layer .n{display:inline-block;min-width:22px;color:var(--mute);font-weight:600}
+.hint{font-size:12px;color:var(--mute);margin-top:8px}
+.right{display:grid;gap:22px;align-content:start;min-width:0}.card{min-width:0}
+.hero{display:grid;grid-template-columns:200px 1fr;gap:22px;align-items:center}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.kpi b{display:block;font-size:24px;font-weight:800}
+.kpi span{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.gauge text{font-family:"Segoe UI",sans-serif}
+.cols{display:grid;grid-template-columns:1.25fr 1fr;gap:22px}
+.find{display:grid;gap:10px}
+.f{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;padding:10px 12px}
+.f .h{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.f .h strong{font-size:14.5px}
+.pill{font:700 11px "Segoe UI",sans-serif;padding:2px 8px;border-radius:999px;background:var(--c);color:#fff;letter-spacing:.05em;white-space:nowrap}
+.save{font:700 13px ui-monospace,Consolas,monospace;color:var(--green);white-space:nowrap}
+.f p{margin:4px 0;color:var(--mute);font-size:13.5px}
+.f .fix{color:var(--ink);font-size:13px;background:#f3f7ff;border-radius:6px;padding:6px 8px}
+.f .paths{font:12px ui-monospace,Consolas,monospace;color:#3c4a66;margin-top:6px;word-break:break-all}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td{padding:5px 4px;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;white-space:nowrap;font-family:ui-monospace,Consolas,monospace}
+td code{font:12px ui-monospace,Consolas,monospace;word-break:break-all}
+.chart{width:100%;height:auto;display:block}
+.chart .tick{fill:#5d6b86;font-size:11px}
+.cmp{display:grid;gap:8px;margin-top:6px}
+.cmp .bar{height:26px;border-radius:7px;background:var(--sky);color:#fff;font:700 12.5px "Segoe UI",sans-serif;display:flex;align-items:center;padding:0 10px;white-space:nowrap;min-width:fit-content}
+.err{color:var(--red);font-weight:600;padding:0 32px}
+footer{text-align:center;color:var(--mute);font-size:12.5px;padding:0 0 30px}
+@media (max-width:1050px){main{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){main{padding:16px}.top{padding:14px 16px}.hero{grid-template-columns:1fr;justify-items:center}.kpis{width:100%}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="21" width="34" height="13" rx="3" fill="#2496ed"/><rect x="7" y="12" width="26" height="8" rx="2" fill="#5fb3ff"/><rect x="11" y="5" width="18" height="6" rx="2" fill="#a8d4ff"/><circle cx="30" cy="27.5" r="2.6" fill="#fff"/></svg>LayerLens<small>see what every layer really costs</small></div>
+  <div class="seg"><button data-s="shop-api-bloated" class="on">shop-api:1.8.0</button><button data-s="shop-api-slim">shop-api:1.9.0-slim</button><label>Upload .tar / listing<input type="file" id="file" accept=".tar,.gz,.json"></label></div>
+</div>
+<div id="msg"></div>
+<main>
+  <section class="card">
+    <h2>Layer stack</h2>
+    <p class="imgname" id="img"></p>
+    <p class="sub" id="imgsub"></p>
+    <div class="stack" id="stack"></div>
+    <p class="hint">Base layer at the bottom. <span style="color:#e5484d">Striped</span> = bytes that are overwritten or deleted later but still shipped. Click a layer for its biggest files.</p>
+    <div id="layerfiles" style="margin-top:12px"></div>
+  </section>
+  <div class="right">
+    <section class="card hero">
+      <svg class="gauge" id="gauge" viewBox="0 0 200 200"></svg>
+      <div>
+        <div class="kpis" id="kpis"></div>
+        <div class="cmp" id="cmp"></div>
+      </div>
+    </section>
+    <div class="cols">
+      <section class="card"><h2>Findings</h2><p class="sub">Sorted by severity, then by how much space the fix saves. File contents are never read for secrets — only paths are reported.</p><div class="find" id="find"></div></section>
+      <div style="display:grid;gap:22px;align-content:start">
+        <section class="card"><h2>Where the bytes are</h2><p class="sub">Final filesystem, by directory.</p><div id="dirs"></div></section>
+        <section class="card"><h2>Biggest wasted files</h2><p class="sub">In the image, but not visible in the running container.</p><table id="wasted"></table></section>
+      </div>
+    </div>
+  </div>
+</main>
+<footer>LayerLens · reads <code>docker save</code> archives without extracting them · CLI: <code>python -m layerlens analyze image.tar</code> · API docs at <a href="/docs">/docs</a></footer>
+<script>
+/* Tiny dependency-free SVG charts shared by the dashboards. */
+const Charts = (() => {
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
+  const nice = (v) => { if (!isFinite(v) || v === 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(Math.abs(v)))); const f = v / p; return (f <= 1 ? 1 : f <= 1.5 ? 1.5 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 3 ? 3 : f <= 4 ? 4 : f <= 5 ? 5 : f <= 6 ? 6 : f <= 8 ? 8 : 10) * p; };
+  const fmt = (v) => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(1) + "k" : Math.abs(v) >= 10 ? v.toFixed(0) : +v.toFixed(2) + "";
+  function frame(host, { width = 640, height = 220, pad = { l: 44, r: 12, t: 12, b: 26 } } = {}) {
+    host.innerHTML = "";
+    const svg = el("svg", { viewBox: `0 0 ${width} ${height}`, class: "chart", role: "img" }, host);
+    return { svg, width, height, pad, iw: width - pad.l - pad.r, ih: height - pad.t - pad.b };
+  }
+  function axes(f, yMin, yMax, labels, opts = {}) {
+    const g = el("g", { class: "axes" }, f.svg);
+    for (let i = 0; i <= 4; i++) {
+      const v = yMin + ((yMax - yMin) * i) / 4, y = f.pad.t + f.ih - (f.ih * i) / 4;
+      el("line", { x1: f.pad.l, x2: f.pad.l + f.iw, y1: y, y2: y, class: "grid" }, g);
+      el("text", { x: f.pad.l - 6, y: y + 4, "text-anchor": "end", class: "tick" }, g).textContent = (opts.yFmt || fmt)(v);
+    }
+    const n = labels.length, step = Math.max(1, Math.ceil(n / (opts.xTicks || 6)));
+    labels.forEach((l, i) => { if (i % step) return; const x = f.pad.l + (n <= 1 ? 0 : (f.iw * i) / (n - 1)); el("text", { x, y: f.height - 6, "text-anchor": "middle", class: "tick" }, g).textContent = l; });
+  }
+  /** series: [{name, values, color, area?, dash?}] ; marks: [{index, color, label}] ; bands: [{from,to,color}] */
+  function line(host, { labels, series, yMin, yMax, marks = [], bands = [], thresholds = [], ...opts }) {
+    const f = frame(host, opts);
+    const all = series.flatMap((s) => s.values.filter((v) => v != null && isFinite(v))).concat(thresholds.map((t) => t.value));
+    let lo = yMin ?? Math.min(0, ...all), hi = yMax ?? nice(Math.max(...all, 1) * 1.08);
+    if (hi <= lo) hi = lo + 1;
+    const n = labels.length;
+    const X = (i) => f.pad.l + (n <= 1 ? 0 : (f.iw * i) / (n - 1));
+    const Y = (v) => f.pad.t + f.ih - ((v - lo) / (hi - lo)) * f.ih;
+    bands.forEach((b) => el("rect", { x: X(b.from), y: f.pad.t, width: Math.max(2, X(b.to) - X(b.from)), height: f.ih, fill: b.color, class: "band" }, f.svg));
+    axes(f, lo, hi, labels, opts);
+    thresholds.forEach((t) => { el("line", { x1: f.pad.l, x2: f.pad.l + f.iw, y1: Y(t.value), y2: Y(t.value), stroke: t.color, "stroke-dasharray": "5 4", class: "thr" }, f.svg); if (t.label) el("text", { x: f.pad.l + f.iw - 4, y: Y(t.value) - 5, "text-anchor": "end", class: "tick", fill: t.color }, f.svg).textContent = t.label; });
+    series.forEach((s) => {
+      let d = "", started = false;
+      s.values.forEach((v, i) => { if (v == null || !isFinite(v)) { started = false; return; } d += `${started ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; started = true; });
+      if (s.area && d) { const idx = s.values.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0); el("path", { d: `${d}L${X(idx[idx.length - 1])},${Y(lo)}L${X(idx[0])},${Y(lo)}Z`, fill: s.color, opacity: 0.14 }, f.svg); }
+      el("path", { d, fill: "none", stroke: s.color, "stroke-width": s.width || 2, "stroke-dasharray": s.dash || "", "stroke-linejoin": "round", "stroke-linecap": "round" }, f.svg);
+    });
+    marks.forEach((m) => { el("line", { x1: X(m.index), x2: X(m.index), y1: f.pad.t, y2: f.pad.t + f.ih, stroke: m.color, "stroke-width": 1.5, "stroke-dasharray": "3 3" }, f.svg); if (m.label) el("text", { x: X(m.index) + 4, y: f.pad.t + 12, class: "tick", fill: m.color }, f.svg).textContent = m.label; });
+    return f.svg;
+  }
+  /** bars: [{label, value, color}] horizontal */
+  function hbars(host, bars, { width = 520, row = 26, labelW = 170, valueFmt = fmt } = {}) {
+    const height = bars.length * row + 6;
+    const f = frame(host, { width, height, pad: { l: labelW, r: 56, t: 4, b: 2 } });
+    const max = Math.max(...bars.map((b) => b.value), 1e-9);
+    bars.forEach((b, i) => {
+      const y = 4 + i * row;
+      el("text", { x: labelW - 8, y: y + row / 2 + 4, "text-anchor": "end", class: "tick lbl" }, f.svg).textContent = b.label.length > 26 ? b.label.slice(0, 25) + "…" : b.label;
+      el("rect", { x: labelW, y: y + 4, width: Math.max(2, (f.iw * b.value) / max), height: row - 10, rx: 3, fill: b.color }, f.svg);
+      el("text", { x: labelW + Math.max(2, (f.iw * b.value) / max) + 6, y: y + row / 2 + 4, class: "tick" }, f.svg).textContent = valueFmt(b.value);
+    });
+  }
+  return { line, hbars, fmt, el };
+})();
+
+const $=(id)=>document.getElementById(id);
+const esc=(s)=>String(s).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hb=(n)=>{const u=["B","KB","MB","GB"];let i=0;while(Math.abs(n)>=1024&&i<3){n/=1024;i++}return (i?n.toFixed(1):n.toFixed(0))+" "+u[i]};
+const SEV={high:"#e5484d",medium:"#f5a524",low:"#5d6b86"};
+let R=null, selLayer=null;
+async function post(url,body,headers){$("msg").innerHTML="";const r=await fetch(url,{method:"POST",headers,body});const j=await r.json();if(!r.ok){$("msg").innerHTML=`<p class="err">${esc(typeof j.detail==="string"?j.detail:"invalid input")}</p>`;return}R=j;selLayer=R.layers.reduce((a,b)=>b.size>a.size?b:a).index;render()}
+const loadSample=(s)=>post("/api/analyze",JSON.stringify({sample:s}),{"content-type":"application/json"});
+document.querySelectorAll(".seg button").forEach((b)=>b.onclick=()=>{document.querySelectorAll(".seg button").forEach((x)=>x.classList.toggle("on",x===b));loadSample(b.dataset.s)});
+$("file").onchange=async(e)=>{const f=e.target.files[0];if(!f)return;document.querySelectorAll(".seg button").forEach((x)=>x.classList.remove("on"));
+  if(f.name.endsWith(".json")){let listing;try{listing=JSON.parse(await f.text())}catch{$("msg").innerHTML='<p class="err">not valid JSON</p>';return}post("/api/analyze",JSON.stringify({listing,sample:null}),{"content-type":"application/json"})}
+  else{if(f.size>500*1024*1024){$("msg").innerHTML='<p class="err">archive is larger than 500 MB — use the CLI</p>';return}post("/api/analyze-archive",f,{"content-type":"application/octet-stream"})}};
+function gauge(){
+  const pct=R.efficiency_pct, col=pct>=95?"#12a150":pct>=85?"#2496ed":pct>=70?"#f5a524":"#e5484d", r=80, c=2*Math.PI*r;
+  $("gauge").innerHTML=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="#e6edf7" stroke-width="18"/>
+    <circle cx="100" cy="100" r="${r}" fill="none" stroke="${col}" stroke-width="18" stroke-linecap="round" stroke-dasharray="${c*pct/100} ${c}" transform="rotate(-90 100 100)"/>
+    <text x="100" y="96" text-anchor="middle" font-size="44" font-weight="800" fill="#0b1f44">${R.grade}</text>
+    <text x="100" y="124" text-anchor="middle" font-size="15" fill="#5d6b86">${pct}% efficient</text>`;
+}
+function render(){
+  $("img").textContent=R.image;
+  const c=R.config||{};
+  $("imgsub").textContent=`${R.layers.length} layers · ${R.file_count.toLocaleString()} files · user: ${c.user||"root (not set)"}${c.env_names&&c.env_names.length?" · env: "+c.env_names.join(", "):""}`;
+  const max=Math.max(...R.layers.map((l)=>l.size),1);
+  $("stack").innerHTML=R.layers.map((l)=>`<div class="layer ${l.index===selLayer?"sel":""}" data-i="${l.index}" style="min-height:${38+Math.round(70*Math.sqrt(l.size/max))}px">
+    ${l.wasted?`<div class="waste" style="width:${Math.max(4,100*l.wasted/Math.max(l.size,1))}%"></div>`:""}
+    <div class="row"><code><span class="n">${l.index}</span>${esc(l.command)}</code><b>${hb(l.size)}</b></div>
+    ${l.wasted?`<div class="row" style="color:#c5303a;font-size:12px;margin-top:2px"><span>${hb(l.wasted)} of this layer is dead weight</span></div>`:""}</div>`).join("");
+  document.querySelectorAll(".layer").forEach((e)=>e.onclick=()=>{selLayer=+e.dataset.i;render()});
+  const L=R.layers.find((l)=>l.index===selLayer);
+  $("layerfiles").innerHTML=L?`<div style="font-weight:700;margin-bottom:4px">Layer ${L.index}: ${L.files.toLocaleString()} files${L.deletes?` · ${L.deletes} deletions`:""}</div><table>${L.top_files.slice(0,8).map(([p,s])=>`<tr><td><code>${esc(p)}</code></td><td>${hb(s)}</td></tr>`).join("")||"<tr><td>no files</td><td></td></tr>"}</table>`:"";
+  gauge();
+  $("kpis").innerHTML=[["image layers",hb(R.total_bytes)],["visible files",hb(R.final_bytes)],["dead weight",hb(R.wasted_bytes)],["could save",hb(R.potential_saving_bytes)]].map(([k,v],i)=>`<div class="kpi"><b style="color:${i===2&&R.wasted_bytes>1048576?"#e5484d":i===3&&R.potential_saving_bytes>1048576?"#12a150":"#0b1f44"}">${v}</b><span>${k}</span></div>`).join("");
+  const after=Math.max(0,R.total_bytes-R.potential_saving_bytes);
+  $("cmp").innerHTML=`<div class="bar" style="width:100%;background:#0b214a">today · ${hb(R.total_bytes)}</div><div class="bar" style="width:${Math.max(8,100*after/Math.max(R.total_bytes,1))}%;background:#12a150">after fixes · ~${hb(after)}</div>`;
+  $("find").innerHTML=R.findings.length?R.findings.map((f)=>`<div class="f" style="--c:${SEV[f.severity]}"><div class="h"><strong>${esc(f.title)}</strong>${f.saving?`<span class="save">−${hb(f.saving)}</span>`:`<span class="pill">${f.severity.toUpperCase()}</span>`}</div>
+    <p>${esc(f.detail)}</p>${f.fix?`<div class="fix">✔ ${esc(f.fix)}</div>`:""}${f.paths.length?`<div class="paths">${f.paths.slice(0,4).map(esc).join("<br>")}</div>`:""}</div>`).join(""):`<div class="f" style="--c:#12a150"><div class="h"><strong>Clean image</strong><span class="pill">OK</span></div><p>No wasted layers, caches, build tools or secret-looking files. Runs as a non-root user.</p></div>`;
+  Charts.hbars($("dirs"),R.top_dirs.slice(0,9).map((d)=>({label:d.path,value:d.bytes,color:"#2496ed"})),{width:440,labelW:180,valueFmt:hb});
+  $("wasted").innerHTML=R.wasted_files.slice(0,7).map((w)=>`<tr><td><code>${esc(w.path)}</code><br><small style="color:#5d6b86">added in layer ${w.layer+1}, ${w.reason} in layer ${w.removed_in+1}</small></td><td>${hb(w.size)}</td></tr>`).join("")||"<tr><td>Nothing wasted.</td><td></td></tr>";
+}
+loadSample("shop-api-bloated");
+</script>
+</body>
+</html>
